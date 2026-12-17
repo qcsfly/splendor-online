@@ -88,6 +88,7 @@ input,select{background:#1a1d23;color:#fff;border:1px solid var(--line);border-r
   <div style="text-align:center;margin-top:8px">
     <button class="btn pri" id="readyBtn" onclick="toggleReady()">✅ 准备</button>
     <button class="btn warn" onclick="leave()">离开</button>
+    <button class="btn warn" id="dissolveBtn" onclick="dissolveRoom()" style="display:none">🗑 解散房间</button>
   </div>
   <div class="tip" style="text-align:center">所有人都准备后自动开局</div>
 </div>
@@ -136,27 +137,54 @@ document.getElementById('wsHost').onchange=e=>{localStorage.setItem('wsHost',e.t
 document.getElementById('myName').value=localStorage.getItem('myName')||'';
 document.getElementById('myName').onchange=e=>localStorage.setItem('myName',e.target.value.trim());
 
+let RECONNECT_TIMER=null;
 function connect(){
   if(WS&&WS.readyState<=1)WS.close();
   WS=new WebSocket(localStorage.getItem('wsHost')||host());
-  WS.onopen=()=>{send({t:'lobby'});};
+  WS.onopen=()=>{
+    // 有会话：先尝试重连回原房间（切后台/网络抖动恢复）；否则只刷大厅
+    const sess=JSON.parse(localStorage.getItem('sess')||'null');
+    if(sess&&sess.code&&sess.you){send({t:'rejoin',code:sess.code,pid:sess.you});}
+    else{send({t:'lobby'});}
+  };
   WS.onmessage=e=>handle(JSON.parse(e.data));
-  WS.onclose=()=>{setTimeout(connect,1500);};
+  WS.onclose=()=>{scheduleReconnect();};
+}
+function scheduleReconnect(){
+  if(RECONNECT_TIMER)return;
+  RECONNECT_TIMER=setTimeout(()=>{RECONNECT_TIMER=null;connect();},1200);
 }
 function send(o){if(WS&&WS.readyState===1)WS.send(JSON.stringify(o));}
+
+// 手机切后台会冻结定时器并断WS；回到前台立刻重连并同步最新状态，避免卡死
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden){
+    if(!WS||WS.readyState>1){ if(RECONNECT_TIMER){clearTimeout(RECONNECT_TIMER);RECONNECT_TIMER=null;} connect(); }
+    else{ const s=JSON.parse(localStorage.getItem('sess')||'null'); if(s&&s.code&&s.you)send({t:'rejoin',code:s.code,pid:s.you}); }
+  }
+});
+window.addEventListener('focus',()=>{
+  if(!WS||WS.readyState>1){ if(RECONNECT_TIMER){clearTimeout(RECONNECT_TIMER);RECONNECT_TIMER=null;} connect(); }
+});
 function nm(){return (document.getElementById('myName').value.trim())||('玩家'+Math.random().toString(36).slice(2,5));}
 
 function handle(m){
   if(m.t==='lobby'){renderLobby(m.rooms||[]);}
-  else if(m.t==='joined'){YOU=m.you;ROOM=null;show('lobby',false);show('wait',true);document.getElementById('roomCode').textContent=m.code;}
+  else if(m.t==='joined'){YOU=m.you;ROOM=null;show('lobby',false);show('wait',true);document.getElementById('roomCode').textContent=m.code;
+    localStorage.setItem('sess',JSON.stringify({code:m.code,you:m.you}));}
+  else if(m.t==='kicked'){alert('你已被房主移出房间');clearSess();YOU=null;ROOM=null;ST=null;show('wait',false);show('game',false);show('lobby',true);send({t:'lobby'});}
+  else if(m.t==='dissolved'){alert('房主（'+(m.by||'')+'）已解散房间');clearSess();YOU=null;ROOM=null;ST=null;show('wait',false);show('game',false);show('lobby',true);send({t:'lobby'});}
   else if(m.t==='room'){
     ROOM=m.room;ST=m.state;
+    if(ROOM.hostChanged){alert('原房主已离开，房主已顺延给 '+ROOM.hostChanged);}  // 房主掉线/离开→顺延提醒
     if(ROOM.started&&ST){show('lobby',false);show('wait',false);show('game',true);render();}
     else if(!ROOM.started){show('lobby',false);show('wait',true);show('game',false);document.getElementById('roomCode').textContent=ROOM.code;renderWait();}
   }
-  else if(m.t==='error'){alert(m.msg);}
+  else if(m.t==='error'){if(m.fatal)clearSess();alert(m.msg);}
 }
 function show(id,on){document.getElementById(id).classList.toggle('hide',!on);}
+function clearSess(){localStorage.removeItem('sess');}
+function kick(pid){if(confirm('确定移出该玩家？'+(ROOM&&ROOM.started?'（对局中其席位将转为AI托管）':'')))send({t:'kick',pid});}
 
 function renderLobby(rooms){
   const el=document.getElementById('roomList');
@@ -169,10 +197,23 @@ function refreshLobby(){send({t:'lobby'});}
 function toggleReady(){send({t:'ready'});}
 function addAI(){send({t:'addAI'});}
 function removeAI(){send({t:'removeAI'});}
-function leave(){send({t:'leave'});YOU=null;ROOM=null;ST=null;show('wait',false);show('game',false);show('lobby',true);send({t:'lobby'});}
+function leave(){send({t:'leave'});clearSess();YOU=null;ROOM=null;ST=null;show('wait',false);show('game',false);show('lobby',true);send({t:'lobby'});}
+function dissolveRoom(){
+  const inGame=ROOM&&ROOM.started;
+  if(!confirm(inGame?'确定结束对局并解散房间？所有人的进度都会清空。':'确定解散房间？'))return;
+  send({t:'dissolve'});
+  clearSess();YOU=null;ROOM=null;ST=null;
+  show('wait',false);show('game',false);show('lobby',true);send({t:'lobby'});
+}
+function restartRoom(){
+  if(!confirm('再来一局？房间和成员保留，重新发牌开一局。'))return;
+  send({t:'restart'});   // 服务端广播room:started=false，自动回到等待界面
+}
 function renderWait(){
-  const r=ROOM;document.getElementById('waitPlayers').innerHTML=r.players.map(p=>`<div class="pl ${p.id===YOU?'me':''}">${p.name}${p.isAI?' <span class="tag" style="background:#b8860b">AI</span>':''}${p.host?' <span class="tag">房主</span>':''}${p.isAI?' <span class="tag" style="background:#2e8b57">已准备</span>':(p.ready?' <span class="tag" style="background:#2e8b57">已准备</span>':'')}${!p.isAI&&!p.online?' <span class="tag" style="background:#888">离线</span>':''}</div>`).join('');
+  const me0=r.players.find(p=>p.id===YOU);const isHost=me0&&me0.host;
+  document.getElementById('waitPlayers').innerHTML=r.players.map(p=>`<div class="pl ${p.id===YOU?'me':''}">${p.name}${p.isAI?' <span class="tag" style="background:#b8860b">AI</span>':''}${p.host?' <span class="tag">房主</span>':''}${p.isAI?' <span class="tag" style="background:#2e8b57">已准备</span>':(p.ready?' <span class="tag" style="background:#2e8b57">已准备</span>':'')}${!p.isAI&&!p.online?' <span class="tag" style="background:#888">离线</span>':''}${isHost&&!p.host?` <button class="btn" style="padding:2px 8px;font-size:12px" onclick="kick('${p.id}')">踢出</button>`:''}</div>`).join('');
   const me=r.players.find(p=>p.id===YOU);document.getElementById('readyBtn').textContent=me&&me.ready?'取消准备':'✅ 准备';
+  document.getElementById('dissolveBtn').style.display=(me&&me.host)?'':'none';
   // 房主且未开局：显示增删AI按钮
   let box=document.getElementById('aiBox');
   if(me&&me.host){
@@ -194,7 +235,7 @@ function render(){
   const P=me();
   // 横幅
   const b=document.getElementById('banner');
-  if(ST.phase==='over'){const w=[...ST.players].sort((a,b)=>b.score-a.score||a.bought-b.bought)[0];b.className='banner act';b.innerHTML=`🏆 对局结束！<b>${w.name}</b> 获胜（${w.score}分）`;}
+  if(ST.phase==='over'){const w=[...ST.players].sort((a,b)=>b.score-a.score||a.bought-b.bought)[0];const isHost=ROOM&&ROOM.players.find(p=>p.id===YOU)&&ROOM.players.find(p=>p.id===YOU).host;b.className='banner act';b.innerHTML=`🏆 对局结束！<b>${w.name}</b> 获胜（${w.score}分）${isHost?` <button class="btn" style="margin-left:10px;padding:3px 10px" onclick="restartRoom()">🔄 再来一局</button> <button class="btn warn" style="margin-left:6px;padding:3px 10px" onclick="dissolveRoom()">🗑 结束对局并解散</button>`:''}`;}
   else if(myTurn){b.className='banner';b.innerHTML=`✅ <b>你的回合</b> — ${mode?modeHint():'点下方按钮选择操作'}`;}
   else{b.className='banner'+(ST.lastAction&&Date.now()-ST.lastAction.at<2500?' act':'');b.innerHTML=`🤖 <b>${ST.players[ST.turn].name}</b> 行动中… ${ST.lastAction&&Date.now()-ST.lastAction.at<2500?('· '+ST.lastAction.t):''}`;}
   // 银行

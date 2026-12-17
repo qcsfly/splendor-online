@@ -85,7 +85,22 @@ function newRoom(hostName, roomName) {
   return ROOMS.get(code);
 }
 function publicRoom(r) {
-  return { code: r.code, name: r.name, started: r.started, players: r.players.map(p => ({ id: p.id, name: p.name, host: !!p.host, ready: !!p.ready, online: !!p.ws, isAI: !!p.isAI })) };
+  const out = { code: r.code, name: r.name, started: r.started, players: r.players.map(p => ({ id: p.id, name: p.name, host: !!p.host, ready: !!p.ready, online: !!p.ws, isAI: !!p.isAI })) };
+  if (r.hostChanged) { out.hostChanged = r.hostChanged; r.hostChanged = null; }   // 一次性通知前端"房主换了"
+  return out;
+}
+/* 房主顺延：房主席位没了（离开/被踢/掉线超时）时，把房主位给房间里第一个真人，
+ * 都找不到就给第一个AI，保证房间永远不会出现"无主"锁死。返回是否发生了变更。 */
+function ensureHost(r) {
+  if (r.players.some(p => p.host)) return false;
+  const next = r.players.find(p => !p.isAI) || r.players[0];
+  if (!next) return false;
+  next.host = true; next.ready = false;
+  r.state = null; r.started = false;          // 房主变更→回到等待界面重开
+  r.players.forEach(p => { if (p.id !== next.id) p.ready = false; });
+  r.hostChanged = next.name;
+  console.log(`[${r.code}] 房主已顺延给 ${next.name}`);
+  return true;
 }
 
 /* ---------------- 游戏状态 ---------------- */
@@ -312,7 +327,8 @@ wss.on('connection', (ws) => {
     WSS.delete(ws);
     if (ws.room && ROOMS.has(ws.room)) {
       const r = ROOMS.get(ws.room);
-      const p = r.players.find(x => x.id === ws.pid); if (p) p.ws = null;
+      const p = r.players.find(x => x.id === ws.pid);
+      if (p) { p.ws = null; p.offlineAt = Date.now(); }   // 记录离线时间，供超时回收/转AI
       broadcastRoom(r); broadcastLobby();
     }
   });
@@ -331,6 +347,71 @@ function handle(ws, m) {
     if (r.players.length >= 4) { ws.send(JSON.stringify({ t: 'error', msg: '房间已满（最多4人）' })); return; }
     const p = { id: rid(), name: m.name || '玩家', ws }; r.players.push(p); ws.room = r.code; ws.pid = p.id;
     ws.send(JSON.stringify({ t: 'joined', code: r.code, you: p.id })); broadcastRoom(r); broadcastLobby(); return;
+  }
+  // 重连恢复：手机切后台/网络抖动后，用房间码+玩家ID把新连接绑回原来的席位
+  if (m.t === 'rejoin') {
+    const r = ROOMS.get((m.code || '').toUpperCase());
+    if (!r) { ws.send(JSON.stringify({ t: 'error', msg: '房间不存在或已解散', fatal: true })); return; }
+    const p = r.players.find(x => x.id === m.pid);
+    if (!p) { ws.send(JSON.stringify({ t: 'error', msg: '你已不在该房间', fatal: true })); return; }
+    if (p.ws && p.ws !== ws && p.ws.readyState === 1) { try { p.ws.close(); } catch (_) { } }  // 顶掉旧连接
+    p.ws = ws; p.offlineAt = null; p.isAI = false;      // 回来了，取消离线/AI托管
+    ws.room = r.code; ws.pid = p.id;
+    if (r.state) { const sp = r.state.players.find(x => x.id === p.id); if (sp) sp.isAI = false; }
+    ws.send(JSON.stringify({ t: 'joined', code: r.code, you: p.id, resumed: true }));
+    broadcastRoom(r); broadcastLobby();
+    if (r.started) scheduleAI(r);
+    return;
+  }
+  // 房主踢人：未开局直接移除；已开局把该席位转AI托管，避免回合卡死
+  if (m.t === 'kick') {
+    const r = ROOMS.get(ws.room); if (!r) return;
+    const host = r.players.find(x => x.id === ws.pid);
+    if (!host || !host.host) { ws.send(JSON.stringify({ t: 'error', msg: '只有房主能踢人' })); return; }
+    const t = r.players.find(x => x.id === m.pid);
+    if (!t || t.host) return;                            // 不能踢房主自己
+    if (t.isAI) { r.players = r.players.filter(x => x.id !== m.pid); }  // AI直接删
+    else if (!r.started) {                               // 未开局的真人直接删
+      if (t.ws && t.ws.readyState === 1) { try { t.ws.send(JSON.stringify({ t: 'kicked' })); t.ws.close(); } catch (_) { } }
+      r.players = r.players.filter(x => x.id !== m.pid);
+    } else if (r.state) {                                // 已开局的真人：席位转AI托管，牌局继续
+      t.isAI = true; t.ready = true; t.offlineAt = null;
+      const sp = r.state.players.find(x => x.id === m.pid); if (sp) sp.isAI = true;
+      r.state.log.push(`${t.name} 被移出，转为AI托管`);
+    }
+    ensureHost(r);                               // 若踢到房主（理论上不会），顺延
+    broadcastRoom(r); broadcastLobby();
+    if (r.started) scheduleAI(r);
+    return;
+  }
+  // 房主解散房间：未开局直接删房；已开局则结束对局并删房，所有人退回大厅
+  if (m.t === 'dissolve') {
+    const r = ROOMS.get(ws.room); if (!r) return;
+    const host = r.players.find(x => x.id === ws.pid);
+    if (!host || !host.host) { ws.send(JSON.stringify({ t: 'error', msg: '只有房主能解散房间' })); return; }
+    const code = r.code;
+    // 通知房间内所有在线真人：房间已解散，回大厅
+    for (const p of r.players) {
+      if (p.ws && p.ws.readyState === 1) {
+        try { p.ws.send(JSON.stringify({ t: 'dissolved', by: host.name })); } catch (_) { }
+      }
+    }
+    ROOMS.delete(code);
+    broadcastLobby();
+    console.log(`[${code}] 房主 ${host.name} 解散房间（${r.started ? '对局中' : '等待中'}）`);
+    return;
+  }
+  // 再来一局：仅房主、仅对局结束后可用。清空对局、保留房间和成员，回到等待界面
+  if (m.t === 'restart') {
+    const r = ROOMS.get(ws.room); if (!r) return;
+    const host = r.players.find(x => x.id === ws.pid);
+    if (!host || !host.host) { ws.send(JSON.stringify({ t: 'error', msg: '只有房主能重开一局' })); return; }
+    if (!r.started || !r.state || r.state.phase !== 'over') { ws.send(JSON.stringify({ t: 'error', msg: '只有对局结束后才能再来一局' })); return; }
+    r.started = false; r.state = null; r.logs = [];
+    r.players.forEach(p => { p.ready = false; if (p.isAI) p.ready = true; });  // AI默认准备
+    broadcastRoom(r); broadcastLobby();
+    console.log(`[${r.code}] 房主 ${host.name} 重开一局`);
+    return;
   }
   if (m.t === 'addAI') {
     const r = ROOMS.get(ws.room); if (!r || r.started) return;
@@ -376,6 +457,41 @@ server.listen(PORT, () => {
   console.log(`  局域网：   http://${localIP()}:${PORT}`);
   console.log(`  公网部署： 把 PORT=${PORT} 的端口开放，朋友用  http://<你的公网IP>:${PORT}\n`);
 });
+
+/* ---------------- 离线回收 ----------------
+ * 掉线后给一段宽限（OFFLINE_GRACE），期间重连可原席位恢复；
+ * 超时仍未回来：未开局的房间把其移除（没人了就删房），
+ * 已开局则把该席位转成AI托管，避免轮到他时整个牌局卡死。 */
+const OFFLINE_GRACE = Number(process.env.OFFLINE_GRACE) || 30000;   // 30秒宽限
+setInterval(() => {
+  const now = Date.now();
+  let lobbyDirty = false;
+  for (const [code, r] of ROOMS) {
+    if (!r.started) {
+      const before = r.players.length;
+      r.players = r.players.filter(p => {
+        if (p.isAI) return true;
+        if (!p.ws && p.offlineAt && now - p.offlineAt > OFFLINE_GRACE) return false;  // 超时真人踢出
+        return true;
+      });
+      const humans = r.players.filter(p => !p.isAI);
+      if (humans.length === 0) { ROOMS.delete(code); lobbyDirty = true; continue; }   // 没人了删房
+      if (ensureHost(r)) { broadcastRoom(r); lobbyDirty = true; }                     // 房主掉线→顺延
+      else if (r.players.length !== before) { broadcastRoom(r); lobbyDirty = true; }
+    } else if (r.state && r.state.phase !== 'over') {
+      let changed = false;
+      for (const p of r.players) {
+        if (!p.isAI && !p.ws && p.offlineAt && now - p.offlineAt > OFFLINE_GRACE) {
+          p.isAI = true; p.ready = true; p.offlineAt = null; changed = true;          // 掉线太久→AI托管
+          const sp = r.state.players.find(x => x.id === p.id); if (sp) sp.isAI = true;
+          r.state.log.push(`${p.name} 掉线，转为AI托管`);
+        }
+      }
+      if (changed) { broadcastRoom(r); scheduleAI(r); }
+    }
+  }
+  if (lobbyDirty) broadcastLobby();
+}, Number(process.env.CLEAN_MS) || 5000);
 function localIP() {
   const os = require('os'); const ifs = os.networkInterfaces();
   for (const k in ifs) for (const a of ifs[k]) if (a.family === 'IPv4' && !a.internal) return a.address;
