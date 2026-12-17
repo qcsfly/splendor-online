@@ -75,8 +75,13 @@ function mkNoble(raw) { const req = {}; Object.entries(raw[1]).forEach(([k, v]) 
 const ROOMS = new Map();   // code -> room
 const WSS = new Set();     // 所有在线连接
 
+function genCode() {
+  let c;
+  do { c = Math.random().toString(36).slice(2, 8).toUpperCase(); } while (ROOMS.has(c));  // 碰撞去重，避免复用旧码
+  return c;
+}
 function newRoom(hostName, roomName) {
-  const code = Math.random().toString(36).slice(2, 8).toUpperCase();
+  const code = genCode();
   ROOMS.set(code, {
     code, name: roomName || '牌桌', started: false,
     players: [{ id: rid(), name: hostName || '房主', host: true, ready: false }],
@@ -437,8 +442,31 @@ function handle(ws, m) {
     else broadcastRoom(r); return;
   }
   if (m.t === 'leave') {
-    const r = ROOMS.get(ws.room); if (r) { r.players = r.players.filter(x => x.id !== ws.pid); if (r.players.length === 0) ROOMS.delete(r.code); broadcastRoom(r); broadcastLobby(); }
-    ws.room = null; ws.pid = null; return;
+    const r = ROOMS.get(ws.room);
+    const pid = ws.pid;
+    ws.room = null; ws.pid = null;                       // 先解绑连接，避免后续误用旧房间
+    if (r) {
+      const p = r.players.find(x => x.id === pid);
+      const wasHost = p && p.host;
+      if (r.started && r.state) {
+        // 对局中离开：席位转AI托管，牌局不卡死（与掉线托管一致）
+        if (p) { p.isAI = true; p.ready = true; p.ws = null; p.offlineAt = null; }
+        const sp = r.state.players.find(x => x.id === pid); if (sp) sp.isAI = true;
+        r.state.log.push(`${p ? p.name : '玩家'} 离开，转为AI托管`);
+        broadcastRoom(r); scheduleAI(r);
+      } else {
+        // 等待中离开：移除该玩家
+        r.players = r.players.filter(x => x.id !== pid);
+        const humans = r.players.filter(x => !x.isAI);
+        if (humans.length === 0) {
+          ROOMS.delete(r.code);                          // 没真人了→整房删除（含只剩AI的情况），房间彻底消失
+        } else if (wasHost) {
+          ensureHost(r);                                 // 房主走了但还有人→顺延房主，杜绝无主幽灵房
+        }
+        broadcastRoom(r); broadcastLobby();
+      }
+    }
+    return;
   }
   if (m.t === 'act') {
     const r = ROOMS.get(ws.room); if (!r) return;
