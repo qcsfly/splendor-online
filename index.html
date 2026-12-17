@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>声望宝石 · 联机版</title>
+<style>
+:root{--green:#2e8b57;--white:#e8e8e8;--blue:#3a6ea5;--black:#4a4a4a;--red:#c0504d;--gold:#d4af37;--bg:#1e2229;--card:#2a2f38;--line:#3a4048;--txt:#e8eaed;--sub:#9aa0a6;--hi:#ffd54f;}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--txt);padding:10px;max-width:900px;margin:0 auto;font-size:14px}
+h1{font-size:19px;text-align:center;margin:4px 0 10px}
+.gem{display:inline-block;width:22px;height:22px;border-radius:50%;vertical-align:middle;margin:1px;border:2px solid rgba(255,255,255,.25)}
+.g-green{background:var(--green)}.g-white{background:var(--white)}.g-blue{background:var(--blue)}.g-black{background:var(--black)}.g-red{background:var(--red)}.g-gold{background:var(--gold)}
+.btn{background:#3a6ea5;color:#fff;border:none;border-radius:7px;padding:8px 12px;font-size:13px;cursor:pointer;margin:3px}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.pri{background:var(--green)}.btn.warn{background:#c0504d}.btn.on{outline:3px solid var(--hi)}
+input,select{background:#1a1d23;color:#fff;border:1px solid var(--line);border-radius:6px;padding:7px;margin:3px;font-size:14px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0}
+.banner{background:linear-gradient(90deg,#3a6ea5,#2e8b57);border-radius:8px;padding:9px;text-align:center;font-weight:bold;margin:6px 0;min-height:20px}
+.banner.act{background:linear-gradient(90deg,#d4af37,#c0504d);animation:pop .4s}
+@keyframes pop{0%{transform:scale(.96);opacity:.4}100%{transform:scale(1);opacity:1}}
+.bank{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;align-items:center}
+.chip{position:relative;cursor:pointer;transition:.15s;text-align:center}
+.chip .n{position:absolute;top:-4px;right:-4px;background:#000;color:#fff;border-radius:8px;font-size:10px;padding:0 4px;min-width:15px}
+.chip.sel{transform:scale(1.18);box-shadow:0 0 0 3px #fff}
+.chip.dim{opacity:.28;pointer-events:none}
+.pzone{background:#223038;border:1px dashed #4a90d9;border-radius:8px;padding:7px;margin:6px 0;font-size:12px;min-height:34px}
+.cards{display:flex;gap:5px;flex-wrap:wrap;justify-content:center}
+.dev{width:60px;height:82px;border-radius:6px;background:#232830;border:2px solid var(--line);position:relative;cursor:pointer;padding:3px;flex-direction:column;display:flex}
+.dev.Lv1{border-color:#2e8b57}.dev.Lv2{border-color:#3a6ea5}.dev.Lv3{border-color:#4a4a4a}
+.dev .pts{position:absolute;top:-7px;left:-7px;background:#111;color:#ffd54f;border-radius:50%;width:20px;height:20px;font-size:11px;display:flex;align-items:center;justify-content:center;border:1px solid #ffd54f}
+.dev .bon{position:absolute;top:2px;right:2px;width:12px;height:12px;border-radius:50%;border:1px solid rgba(255,255,255,.4)}
+.dev .cost{margin-top:auto;display:flex;flex-wrap:wrap;gap:1px}
+.dev .cost .gem{width:11px;height:11px;margin:0}
+.dev.buyable{box-shadow:0 0 0 2px #2e8b57;cursor:pointer}
+.dev.reservable{box-shadow:0 0 0 2px #a970d9}
+.dev.dim{opacity:.35}
+.noble{width:60px;height:60px;border-radius:6px;background:linear-gradient(135deg,#5a4a1a,#3a2f10);border:2px solid var(--gold);position:relative;padding:3px}
+.noble .pts{position:absolute;top:-6px;left:-6px;background:#111;color:#ffd54f;border-radius:50%;width:18px;height:18px;font-size:10px;display:flex;align-items:center;justify-content:center}
+.noble .req{display:flex;flex-wrap:wrap;gap:1px;margin-top:16px}
+.players{display:flex;flex-direction:column;gap:5px}
+.pl{background:#232830;border:1px solid var(--line);border-radius:8px;padding:7px;font-size:12px}
+.pl.me{border:2px solid var(--green)}
+.pl.cur{border-color:var(--hi);box-shadow:0 0 8px rgba(255,213,79,.4)}
+.pl .nm{font-weight:bold;font-size:13px}
+.pl .row{display:flex;flex-wrap:wrap;gap:2px;align-items:center;margin:2px 0}
+.pl .tag{font-size:10px;background:#3a6ea5;border-radius:4px;padding:1px 5px;margin-left:4px}
+.log{background:#15181d;border:1px solid var(--line);border-radius:8px;padding:7px;height:130px;overflow-y:auto;font-size:11px;line-height:1.6;color:#b0b6bc}
+.reszone{display:flex;gap:3px;margin-top:3px;flex-wrap:wrap}
+.lvcol{background:#1c2027;border-radius:6px;padding:5px;text-align:center}
+.score{font-size:22px;font-weight:bold;color:var(--hi)}
+.mono{font-family:monospace;font-size:11px;word-break:break-all;background:#15181d;padding:6px;border-radius:5px;max-height:90px;overflow:auto}
+.tip{font-size:11px;color:var(--sub);margin:4px 0}
+.lobby-item{display:flex;justify-content:space-between;align-items:center;padding:7px;border-bottom:1px solid var(--line)}
+.hide{display:none!important}
+.close{position:absolute;top:6px;right:9px;cursor:pointer;color:#888;font-size:18px}
+.rel{position:relative}
+</style>
+</head>
+<body>
+<h1>💎 声望宝石 · 联机版</h1>
+
+<!-- 大厅 / 建房 -->
+<div id="lobby" class="panel">
+  <div style="text-align:center">
+    <div class="tip">实时联机：一台设备建房，其他设备输房间码加入，操作即时同步，无需导入导出</div>
+    <input id="myName" placeholder="你的昵称" maxlength="12" style="width:120px">
+    <button class="btn pri" onclick="createRoom()">＋ 创建房间</button>
+    <button class="btn" onclick="refreshLobby()">🔄 刷新房间</button>
+  </div>
+  <div style="margin:8px 0;text-align:center">
+    <input id="joinCode" placeholder="房间码" maxlength="6" style="width:90px;text-transform:uppercase">
+    <button class="btn" onclick="joinRoom()">🚪 加入房间</button>
+  </div>
+  <div id="roomList"></div>
+  <div class="tip" style="margin-top:10px;text-align:center">
+    连接地址：<input id="wsHost" style="width:170px" value="">
+    <br>默认连本机；局域网/公网联机时填服务器地址，如 ws://192.168.1.5:8080
+  </div>
+</div>
+
+<!-- 等待房 -->
+<div id="wait" class="panel hide rel">
+  <span class="close" onclick="leave()">✕</span>
+  <h3 style="text-align:center">房间 <span id="roomCode" style="color:var(--hi);letter-spacing:2px"></span></h3>
+  <div class="tip" style="text-align:center">把房间码发给朋友，让他在大厅输入加入（2-4人）</div>
+  <div id="waitPlayers"></div>
+  <div style="text-align:center;margin-top:8px">
+    <button class="btn pri" id="readyBtn" onclick="toggleReady()">✅ 准备</button>
+    <button class="btn warn" onclick="leave()">离开</button>
+  </div>
+  <div class="tip" style="text-align:center">所有人都准备后自动开局</div>
+</div>
+
+<!-- 游戏区 -->
+<div id="game" class="hide">
+  <div id="banner" class="banner">连接中…</div>
+  <div class="panel">
+    <div style="text-align:center;font-weight:bold;margin-bottom:4px">🏦 银行（点宝石操作）</div>
+    <div class="bank" id="bank"></div>
+    <div class="pzone" id="pzone">点下方按钮开始操作</div>
+    <div style="text-align:center">
+      <button class="btn pri" id="bTake" onclick="modeTake()">①拿宝石</button>
+      <button class="btn" id="bRes" onclick="modeRes()">②保留卡</button>
+      <button class="btn" id="bBuy" onclick="modeBuy()">③买卡</button>
+      <button class="btn warn" id="bCancel" onclick="cancelAll()">取消</button>
+    </div>
+  </div>
+  <div class="panel">
+    <div style="text-align:center;font-weight:bold">🎴 明牌发展卡</div>
+    <div id="boards"></div>
+  </div>
+  <div class="panel">
+    <div style="text-align:center;font-weight:bold">👑 贵族（红利满足自动来访）</div>
+    <div class="cards" id="nobles"></div>
+  </div>
+  <div class="panel">
+    <div style="text-align:center;font-weight:bold">👥 玩家</div>
+    <div class="players" id="players"></div>
+  </div>
+  <div class="panel">
+    <div style="text-align:center;font-weight:bold">📜 对局日志</div>
+    <div class="log" id="log"></div>
+  </div>
+</div>
+
+<script>
+const COLORS=['green','white','blue','black','red'], GOLD='gold';
+const CNAME={green:'翡翠',white:'钻石',blue:'蓝宝',black:'玛瑙',red:'红宝',gold:'黄金'};
+let WS=null, YOU=null, ROOM=null, ST=null;
+let mode=null, pick=[], pickMode=null;   // 本地操作态
+
+function host(){let h=localStorage.getItem('wsHost');if(!h){h=(location.protocol==='https:'?'wss':'ws')+'://'+location.host;localStorage.setItem('wsHost',h);}return h;}
+document.getElementById('wsHost').value=localStorage.getItem('wsHost')||host();
+document.getElementById('wsHost').onchange=e=>{localStorage.setItem('wsHost',e.target.value.trim());connect();};
+document.getElementById('myName').value=localStorage.getItem('myName')||'';
+document.getElementById('myName').onchange=e=>localStorage.setItem('myName',e.target.value.trim());
+
+function connect(){
+  if(WS&&WS.readyState<=1)WS.close();
+  WS=new WebSocket(localStorage.getItem('wsHost')||host());
+  WS.onopen=()=>{send({t:'lobby'});};
+  WS.onmessage=e=>handle(JSON.parse(e.data));
+  WS.onclose=()=>{setTimeout(connect,1500);};
+}
+function send(o){if(WS&&WS.readyState===1)WS.send(JSON.stringify(o));}
+function nm(){return (document.getElementById('myName').value.trim())||('玩家'+Math.random().toString(36).slice(2,5));}
+
+function handle(m){
+  if(m.t==='lobby'){renderLobby(m.rooms||[]);}
+  else if(m.t==='joined'){YOU=m.you;ROOM=null;show('lobby',false);show('wait',true);document.getElementById('roomCode').textContent=m.code;}
+  else if(m.t==='room'){
+    ROOM=m.room;ST=m.state;
+    if(ROOM.started&&ST){show('lobby',false);show('wait',false);show('game',true);render();}
+    else if(!ROOM.started){show('lobby',false);show('wait',true);show('game',false);document.getElementById('roomCode').textContent=ROOM.code;renderWait();}
+  }
+  else if(m.t==='error'){alert(m.msg);}
+}
+function show(id,on){document.getElementById(id).classList.toggle('hide',!on);}
+
+function renderLobby(rooms){
+  const el=document.getElementById('roomList');
+  if(!rooms.length){el.innerHTML='<div class="tip" style="text-align:center">暂无房间，创建一个吧</div>';return;}
+  el.innerHTML=rooms.map(r=>`<div class="lobby-item"><div><b>${r.name}</b> <span class="tip">${r.players.length}/4人</span><br><span class="tip">${r.players.map(p=>p.name).join('、')}</span></div><button class="btn" onclick="document.getElementById('joinCode').value='${r.code}';joinRoom()">加入</button></div>`).join('');
+}
+function createRoom(){send({t:'create',name:nm()});}
+function joinRoom(){const c=document.getElementById('joinCode').value.trim().toUpperCase();if(!c)return;send({t:'join',code:c,name:nm()});}
+function refreshLobby(){send({t:'lobby'});}
+function toggleReady(){send({t:'ready'});}
+function addAI(){send({t:'addAI'});}
+function removeAI(){send({t:'removeAI'});}
+function leave(){send({t:'leave'});YOU=null;ROOM=null;ST=null;show('wait',false);show('game',false);show('lobby',true);send({t:'lobby'});}
+function renderWait(){
+  const r=ROOM;document.getElementById('waitPlayers').innerHTML=r.players.map(p=>`<div class="pl ${p.id===YOU?'me':''}">${p.name}${p.isAI?' <span class="tag" style="background:#b8860b">AI</span>':''}${p.host?' <span class="tag">房主</span>':''}${p.isAI?' <span class="tag" style="background:#2e8b57">已准备</span>':(p.ready?' <span class="tag" style="background:#2e8b57">已准备</span>':'')}${!p.isAI&&!p.online?' <span class="tag" style="background:#888">离线</span>':''}</div>`).join('');
+  const me=r.players.find(p=>p.id===YOU);document.getElementById('readyBtn').textContent=me&&me.ready?'取消准备':'✅ 准备';
+  // 房主且未开局：显示增删AI按钮
+  let box=document.getElementById('aiBox');
+  if(me&&me.host){
+    if(!box){box=document.createElement('div');box.id='aiBox';box.style.textAlign='center';box.style.margin='6px 0';
+      const rb=document.getElementById('readyBtn');rb.parentNode.insertBefore(box,rb.nextSibling);}
+    const aiN=r.players.filter(p=>p.isAI).length;
+    box.innerHTML=`<span class="tip">AI补位（${aiN}）：</span> <button class="btn" onclick="addAI()">＋添加AI</button> <button class="btn" onclick="removeAI()" ${aiN?'':'disabled style=opacity:.4'}>－移除AI</button>`;
+  } else if(box){box.remove();}
+}
+
+/* ---------- 游戏渲染 ---------- */
+function gem(c,cls){return `<span class="gem g-${c} ${cls||''}"></span>`;}
+function isMyTurn(){return ST&&ST.players[ST.turn]&&ST.players[ST.turn].id===YOU&&ST.phase!=='over';}
+function me(){return ST.players.find(p=>p.id===YOU)||ST.players[0];}
+
+function render(){
+  if(!ST)return;
+  const myTurn=isMyTurn();
+  const P=me();
+  // 横幅
+  const b=document.getElementById('banner');
+  if(ST.phase==='over'){const w=[...ST.players].sort((a,b)=>b.score-a.score||a.bought-b.bought)[0];b.className='banner act';b.innerHTML=`🏆 对局结束！<b>${w.name}</b> 获胜（${w.score}分）`;}
+  else if(myTurn){b.className='banner';b.innerHTML=`✅ <b>你的回合</b> — ${mode?modeHint():'点下方按钮选择操作'}`;}
+  else{b.className='banner'+(ST.lastAction&&Date.now()-ST.lastAction.at<2500?' act':'');b.innerHTML=`🤖 <b>${ST.players[ST.turn].name}</b> 行动中… ${ST.lastAction&&Date.now()-ST.lastAction.at<2500?('· '+ST.lastAction.t):''}`;}
+  // 银行
+  const bank=document.getElementById('bank');
+  let h='';
+  for(const c of COLORS)h+=chipHTML(c,ST.bank[c]);
+  h+=chipHTML(GOLD,ST.bank[GOLD]);
+  bank.innerHTML=h;
+  bindBank();
+  document.getElementById('pzone').innerHTML=pzoneHTML();
+  // 按钮态
+  document.getElementById('bTake').classList.toggle('on',mode==='take');
+  document.getElementById('bRes').classList.toggle('on',mode==='res');
+  document.getElementById('bBuy').classList.toggle('on',mode==='buy');
+  ['bTake','bRes','bBuy'].forEach(id=>document.getElementById(id).disabled=!myTurn);
+  document.getElementById('bCancel').disabled=!myTurn||!mode;
+  // 明牌
+  let bd='';
+  for(const lv of[1,2,3]){bd+=`<div class="lvcol"><div class="tip">Lv${lv} 剩${ST.decks[lv].length}</div><div class="cards">${ST.boards[lv].map(c=>devHTML(c)).join('')}</div></div>`;}
+  document.getElementById('boards').innerHTML=`<div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap">${bd}</div>`;
+  bindCards();
+  document.getElementById('nobles').innerHTML=ST.nobles.map(nbHTML).join('');
+  // 玩家
+  document.getElementById('players').innerHTML=ST.players.map((p,i)=>`
+    <div class="pl ${p.id===YOU?'me':''} ${i===ST.turn?'cur':''}">
+      <div class="nm">${p.name}${i===ST.turn?' <span class="tag" style="background:#ffd54f;color:#000">行动中</span>':''}${p.id===YOU?' <span class="tag">我</span>':''}</div>
+      <div><span class="score">${p.score}</span><span class="tip">分 · ${p.bought}卡</span></div>
+      <div class="row">${[...COLORS,GOLD].filter(c=>p.gems[c]).map(c=>`${gem(c)}<b>${p.gems[c]}</b>`).join(' ')||'<span class="tip">无筹码</span>'}</div>
+      <div class="row">红利:${[...COLORS].filter(c=>p.bonus[c]).map(c=>`${gem(c)}<b>${p.bonus[c]}</b>`).join(' ')||'<span class="tip">无</span>'}</div>
+      <div class="row">保留(${p.reserved.length}/3):<div class="reszone">${p.reserved.map(r=>resHTML(r,p.id===YOU)).join('')||'<span class="tip">无</span>'}</div></div>
+      ${p.nobles.length?`<div class="row">👑${p.nobles.map(n=>gem('gold')).join('')}</div>`:''}
+    </div>`).join('');
+  bindRes();
+  // 日志
+  const lg=document.getElementById('log');lg.innerHTML=(ST.log||[]).map(x=>`<div>${x}</div>`).join('');lg.scrollTop=lg.scrollHeight;
+}
+function chipHTML(c,n){return `<div class="chip" data-c="${c}">${gem(c,'gem-l')}<span class="n">${n}</span></div>`;}
+function devHTML(c){
+  const P=me(),aff=canAfford(P,c);
+  let cls='';
+  if(mode==='buy'&&aff)cls='buyable';else if(mode==='res')cls='reservable';else if(mode==='buy')cls='dim';
+  const cost=[...COLORS].map(k=>c.cost[k]?`<span>${gem(k)}${c.cost[k]}</span>`:'').join('');
+  return `<div class="dev Lv${c.level} ${cls}" data-id="${c.id}">${c.pts?`<span class="pts">${c.pts}</span>`:''}${c.bonus?`<span class="bon g-${c.bonus}"></span>`:''}<div class="cost">${cost}</div></div>`;
+}
+function nbHTML(n){const req=Object.entries(n.req).map(([c,v])=>`${gem(c)}${v}`).join('');return `<div class="noble"><span class="pts">${n.pts}</span><div class="req">${req}</div></div>`;}
+function resHTML(r,isMe){
+  const c=r.card;
+  if(r.blind&&!isMe)return `<div class="dev" style="width:38px;height:52px;background:#333;display:flex;align-items:center;justify-content:center;font-size:18px" title="对手盲抽卡·未公开">?</div>`;
+  const cost=[...COLORS].map(k=>c.cost[k]?`<span>${gem(k)}${c.cost[k]}</span>`:'').join('');
+  return `<div class="dev Lv${c.level} ${mode==='buy'&&canAfford(me(),c)?'buyable':''}" data-res="${c.id}" style="width:38px;height:52px">${c.pts?`<span class="pts" style="width:15px;height:15px;font-size:9px">${c.pts}</span>`:''}${c.bonus?`<span class="bon g-${c.bonus}"></span>`:''}<div class="cost">${cost}</div></div>`;
+}
+function canAfford(P,c){let g=0;for(const k of COLORS){const pay=Math.max(0,(c.cost[k]||0)-(P.bonus[k]||0));g+=Math.max(0,pay-(P.gems[k]||0));}return g<=(P.gems[GOLD]||0);}
+
+/* ---------- 操作 ---------- */
+function modeTake(){if(!isMyTurn())return;mode='take';pick=[];pickMode=null;render();}
+function modeRes(){if(!isMyTurn())return;if(me().reserved.length>=3){flash('保留卡已满3张');return;}mode='res';render();}
+function modeBuy(){if(!isMyTurn())return;mode='buy';render();}
+function cancelAll(){mode=null;pick=[];pickMode=null;render();}
+function flash(t){const z=document.getElementById('pzone');z.innerHTML='<b style="color:#ff9">'+t+'</b>';}
+function modeHint(){
+  if(mode==='take'){if(pickMode==='same')return`拿2同色：已选2个${CNAME[pick[0]]}，点确认`;if(pickMode==='diff')return`拿不同色：已选${pick.length}/3（${pick.map(x=>CNAME[x]).join('、')}）`;return'拿宝石：点宝石（3不同色 或 2同色）';}
+  if(mode==='res')return'保留卡：点明牌或牌库，拿1黄金';
+  if(mode==='buy')return'买卡：点绿色高亮的卡';
+  return'';
+}
+function pzoneHTML(){
+  if(mode==='take'){
+    let s=`<b>拿宝石</b> · ${modeHint()}`;
+    s+=` <button class="btn pri" onclick="confirmTake()" ${canConfirmTake()?'':'disabled'}>确认拿取</button>`;
+    if(pick.length)s+=' <button class="btn" onclick="pick=[];pickMode=null;render()">重选</button>';
+    return s;
+  }
+  if(mode==='res')return `<b>保留卡</b> · ${modeHint()}　<span class="tip">明牌发紫光可保留，或点下方牌库盲抽</span>`;
+  if(mode==='buy')return `<b>买卡</b> · ${modeHint()}　<span class="tip">绿框=买得起</span>`;
+  return '点下方按钮开始操作';
+}
+function canConfirmTake(){
+  if(pickMode==='same')return pick.length===2;
+  if(pickMode==='diff'){const avail=COLORS.filter(c=>ST.bank[c]>0).length;return avail<3?pick.length>=1&&pick.length<=2:pick.length===3;}
+  return false;
+}
+function bindBank(){
+  document.querySelectorAll('.chip').forEach(el=>{
+    const c=el.dataset.c;el.classList.remove('dim');
+    if(mode==='take'){
+      if(pickMode==='same'){if(pick.length&&pick[0]!==c)el.classList.add('dim');}
+      else if(pickMode==='diff'){if(pick.includes(c))el.classList.add('dim');else if(ST.bank[c]<=0)el.classList.add('dim');}
+      else if(ST.bank[c]<=0)el.classList.add('dim');
+      if(pick.filter(x=>x===c).length)el.classList.add('sel');
+    }
+    el.onclick=()=>{if(mode==='take')pickGem(c);};
+  });
+}
+function pickGem(c){
+  if(ST.bank[c]<=0)return;
+  if(pickMode===null){pick=[c];pickMode='diff';}
+  else if(pickMode==='diff'){if(pick.includes(c))pick=pick.filter(x=>x!==c);else{if(pick.length>=3)return;pick.push(c);if(pick.length===3){} }}
+  else if(pickMode==='same'){if(pick[0]===c&&pick.length<2)pick.push(c);else{pick=[c];pickMode='diff';}}
+  // 若同一色点了两次且该色≥4，转同色
+  if(pickMode==='diff'&&pick.length===2&&pick[0]===pick[1]){pickMode='same';}
+  if(pickMode==='same'&&ST.bank[pick[0]]<4){/*不足4不能2同色，保持但不可确认*/}
+  render();
+}
+function confirmTake(){
+  if(!canConfirmTake())return;
+  if(pickMode==='same')send({t:'act',action:{t:'takeGems',mode:'same',items:[{c:pick[0]},{c:pick[0]}]}});
+  else send({t:'act',action:{t:'takeGems',mode:'diff',items:pick.map(c=>({c}))}});
+  mode=null;pick=[];pickMode=null;
+}
+function bindCards(){
+  document.querySelectorAll('.dev[data-id]').forEach(el=>{
+    const id=el.dataset.id;
+    el.onclick=()=>{
+      if(!isMyTurn())return;
+      if(mode==='buy'){send({t:'act',action:{t:'buy',id}});mode=null;}
+      else if(mode==='res'){const lv=[1,2,3].find(l=>ST.boards[l].some(c=>c.id===id));send({t:'act',action:{t:'reserve',from:'board',level:lv,id}});mode=null;}
+      else{const c=[1,2,3].flatMap(l=>ST.boards[l]).find(x=>x.id===id);if(canAfford(me(),c)){send({t:'act',action:{t:'buy',id}});}else{flash(canAfford(me(),c)?'':'宝石不足，可点②保留卡留着');setTimeout(render,900);}}
+    };
+  });
+  // 牌库盲抽（在 boards 里没放，单独在 pzone 加）
+  let dz=document.getElementById('deckZone');
+  if(!dz&&mode==='res'){dz=document.createElement('div');dz.id='deckZone';dz.style.textAlign='center';dz.innerHTML='牌库盲抽：'+[1,2,3].map(l=>`<button class="btn" onclick="resDeck(${l})">Lv${l}牌库(${ST.decks[l].length})</button>`).join('');document.getElementById('boards').after(dz);}
+  else if(dz&&mode!=='res'){dz.remove();}
+}
+function resDeck(lv){if(me().reserved.length>=3){flash('保留卡已满3张');return;}send({t:'act',action:{t:'reserve',from:'deck',level:lv}});mode=null;}
+function bindRes(){
+  document.querySelectorAll('.dev[data-res]').forEach(el=>{
+    el.onclick=()=>{if(isMyTurn()&&mode==='buy'){send({t:'act',action:{t:'buy',id:el.dataset.res}});mode=null;}};
+  });
+}
+connect();renderLobby([]);
+setInterval(()=>{if(ST&&!document.getElementById('game').classList.contains('hide'))render();},1000);
+</script>
+</body>
+</html>

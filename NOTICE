@@ -1,0 +1,41 @@
+声望宝石 联机版 (Prestige Gems Online)
+=======================================
+
+Copyright 2026 声望宝石 作者
+
+本项目是一个"收集宝石、购买发展卡、积累声望分"机制桌游的
+联机网页实现，基于 WebSocket 实现多设备实时对战，并包含服务器端 AI 补位。
+
+许可：Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+----------------------------------------------------------------
+第三方依赖说明
+----------------------------------------------------------------
+
+本项目服务端运行时依赖：
+- Node.js 内置模块（http、fs、path 等）
+- ws (WebSocket 库) —— 如通过 npm 安装，其许可证为 MIT，
+  版权归 ws 作者所有。详见 node_modules/ws/LICENSE。
+
+----------------------------------------------------------------
+商标与 IP 声明
+----------------------------------------------------------------
+
+本项目为原创的独立实现，使用自创名称"声望宝石 / Prestige Gems"，
+美术为纯 CSS 色块与文字，未使用任何第三方美术素材。
+
+本游戏的玩法机制（收集宝石、购买发展卡、积累声望分）属于不受
+版权保护的玩法思想。此处说明：同类机制的原版桌面游戏
+"Splendor / 璀璨宝石"（Marc André 设计，Space Cowboys / Asmodee 发行）
+其名称与商标归相应权利方所有。本项目与原版权方无关联、非其官方产品，
+上述名称仅用于指称玩法来源，不构成对该商标的使用或背书。

@@ -1,0 +1,18 @@
+{
+  "name": "prestige-gems-online",
+  "version": "1.0.0",
+  "description": "声望宝石 实时联机版（Node + WebSocket，零外部依赖）",
+  "main": "server.js",
+  "type": "commonjs",
+  "license": "Apache-2.0",
+  "author": "声望宝石 作者",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
