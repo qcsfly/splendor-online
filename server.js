@@ -333,7 +333,10 @@ wss.on('connection', (ws) => {
     if (ws.room && ROOMS.has(ws.room)) {
       const r = ROOMS.get(ws.room);
       const p = r.players.find(x => x.id === ws.pid);
-      if (p) { p.ws = null; p.offlineAt = Date.now(); }   // 记录离线时间，供超时回收/转AI
+      // 关键修复：只有“当前绑定的就是这个连接”时才置离线。
+      // 否则重连时旧连接的延迟 close 会把新连接刚绑好的 p.ws 冲成 null，
+      // 导致服务器误判玩家一直离线→转AI托管→“轮到手机玩家被AI跳过/连不上”。
+      if (p && p.ws === ws) { p.ws = null; p.offlineAt = Date.now(); }
       broadcastRoom(r); broadcastLobby();
     }
   });
@@ -359,7 +362,19 @@ function handle(ws, m) {
     if (!r) { ws.send(JSON.stringify({ t: 'error', msg: '房间不存在或已解散', fatal: true })); return; }
     const p = r.players.find(x => x.id === m.pid);
     if (!p) { ws.send(JSON.stringify({ t: 'error', msg: '你已不在该房间', fatal: true })); return; }
-    if (p.ws && p.ws !== ws && p.ws.readyState === 1) { try { p.ws.close(); } catch (_) { } }  // 顶掉旧连接
+    if (p.ws && p.ws !== ws) {
+      const old = p.ws;
+      old.room = null; old.pid = null;                  // 摘牌：旧连接的延迟close不会再冲掉新绑定
+      if (old.readyState === 1) { try { old.close(); } catch (_) { } }
+    } else if (p.ws === ws) {
+      // 同一条连接重复rejoin（前台后台反复切换）：直接补齐状态即可
+      p.offlineAt = null; p.isAI = false;
+      ws.room = r.code; ws.pid = p.id;
+      ws.send(JSON.stringify({ t: 'joined', code: r.code, you: p.id, resumed: true }));
+      broadcastRoom(r); broadcastLobby();
+      if (r.started) scheduleAI(r);
+      return;
+    }
     p.ws = ws; p.offlineAt = null; p.isAI = false;      // 回来了，取消离线/AI托管
     ws.room = r.code; ws.pid = p.id;
     if (r.state) { const sp = r.state.players.find(x => x.id === p.id); if (sp) sp.isAI = false; }

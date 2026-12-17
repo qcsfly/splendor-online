@@ -170,8 +170,10 @@ function nm(){return (document.getElementById('myName').value.trim())||('玩家'
 
 function handle(m){
   if(m.t==='lobby'){renderLobby(m.rooms||[]);}
-  else if(m.t==='joined'){YOU=m.you;ROOM=null;show('lobby',false);show('wait',true);document.getElementById('roomCode').textContent=m.code;
-    localStorage.setItem('sess',JSON.stringify({code:m.code,you:m.you}));}
+  else if(m.t==='joined'){YOU=m.you;
+    localStorage.setItem('sess',JSON.stringify({code:m.code,you:m.you}));
+    if(m.resumed){/* 重连：不强行切界面，等紧随其后的 room 消息决定回对局还是等待页 */}
+    else{ROOM=null;show('lobby',false);show('wait',true);show('game',false);document.getElementById('roomCode').textContent=m.code;}}
   else if(m.t==='kicked'){alert('你已被房主移出房间');clearSess();YOU=null;ROOM=null;ST=null;show('wait',false);show('game',false);show('lobby',true);send({t:'lobby'});}
   else if(m.t==='dissolved'){alert('房主（'+(m.by||'')+'）已解散房间');clearSess();YOU=null;ROOM=null;ST=null;show('wait',false);show('game',false);show('lobby',true);send({t:'lobby'});}
   else if(m.t==='room'){
